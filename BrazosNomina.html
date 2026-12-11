@@ -382,7 +382,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 </div>
                 <div>
                     <h1 id="ap-pay-company-name" style="color:#00b5ad; font-weight:900; letter-spacing:1px; margin:0;">{{company_name}}</h1>
-                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-11-25.4</span></div>
+                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-11.1</span></div>
                 </div>
             </div>
             <div class="header-buttons">
@@ -7629,11 +7629,28 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                     e.box5 += gross;      // Salario sujeto a Medicare
                     e.box6 += medicareTax; // Impuesto Medicare retenido (empleado)
                 });
+                // 2026-12-11 (Ranu): sumar el SALDO INICIAL YTD de QuickBooks (ficha del empleado),
+                // igual que el talón (getYtdBreakdown). Antes el resumen solo sumaba los cheques de
+                // la app: Patricia salía con $2,060.32 en vez de $6,540.32 (faltaban $4,480 de QB).
+                (this.employees || []).forEach(emp => {
+                    if (String(emp.ytdOpenYear || '') !== String(year)) return;
+                    if ((emp.workerType || '') === 'contractor_1099') return;
+                    const sal = (parseFloat(emp.ytdOpenRegularPay) || 0) + (parseFloat(emp.ytdOpenOvertimePay) || 0) + (parseFloat(emp.ytdOpenBonus) || 0);
+                    const fed = parseFloat(emp.ytdOpenFederalTax) || 0;
+                    const ss  = parseFloat(emp.ytdOpenSocialSecurity) || 0;
+                    const med = parseFloat(emp.ytdOpenMedicare) || 0;
+                    if (!sal && !fed && !ss && !med) return;
+                    const k = emp.id;
+                    if (!byEmployee[k]) byEmployee[k] = { name: emp.name, workerType: emp.workerType || 'w2_formal', count: 0, box1: 0, box2: 0, box3: 0, box4: 0, box5: 0, box6: 0 };
+                    const e = byEmployee[k];
+                    e.qb = sal;
+                    e.box1 += sal; e.box2 += fed; e.box4 += ss; e.box5 += sal; e.box6 += med;
+                });
                 Object.values(byEmployee).forEach(e => {
-                    // Caja 3: salario gravable de Seguro Social, calculado hacia atrás desde el impuesto retenido
-                    e.box3 = this.TAX_TABLES_2026.ssRate > 0 ? Math.round((e.box4 / this.TAX_TABLES_2026.ssRate) * 100) / 100 : 0;
-                    // Tope del salario base de Seguro Social del año
-                    if (e.box3 > this.TAX_TABLES_2026.ssWageBase) e.box3 = this.TAX_TABLES_2026.ssWageBase;
+                    ['box1','box2','box4','box5','box6'].forEach(b => { e[b] = Math.round(e[b] * 100) / 100; });
+                    // Caja 3: salario sujeto a Seguro Social = Caja 1 (antes se calculaba hacia
+                    // atrás desde el impuesto y salía con centavos de diferencia), con el tope anual.
+                    e.box3 = Math.min(e.box1, this.TAX_TABLES_2026.ssWageBase || e.box1);
                 });
                 return byEmployee;
             },
@@ -7664,7 +7681,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                                     : '';
                                 return `
                                 <tr>
-                                    <td>${e.name}${badge}</td>
+                                    <td>${e.name}${badge}${e.qb ? `<div style="font-size:0.7rem;color:#7f8c8d;">incluye QuickBooks ${fmt(e.qb)}</div>` : ''}</td>
                                     <td>${tipoLabel(e.workerType)}</td>
                                     <td>${e.count}</td>
                                     <td>${fmt(e.box1)}</td>
@@ -7678,6 +7695,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                         </tbody>
                     </table>
                     <p style="font-size:0.78rem; color:#888; margin-top:10px;">
+                        Incluye el <b>Saldo Inicial YTD</b> (QuickBooks) capturado en la ficha de cada empleado para este año — los mismos totales que el YTD del talón.<br>
                         ⚠️ Esto es una PREPARACIÓN para ayudarte a llenar el Form W-2 de cada empleado — no sustituye revisión de tu contador.
                         Los empleados en modo <b>Simplificado</b> no calculan retención fiscal itemizada, por lo que sus cajas de impuesto
                         (2, 4 y 6) pueden salir en $0 aunque se les haya descontado un % — revísalos con tu contador antes de emitir su W-2.
