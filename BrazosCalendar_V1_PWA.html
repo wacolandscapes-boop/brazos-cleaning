@@ -26,7 +26,7 @@ const _blob=new Blob([JSON.stringify(_manifest)],{type:'application/json'});
 document.getElementById('pwaManifest').href=URL.createObjectURL(_blob);
 
 
-const APP_VERSION = '3.0.8';
+const APP_VERSION = '3.0.9';
 // Compara contra ESTA misma página (antes fija a V1_PWA: la página de prueba veía otra versión y el aviso nunca se quitaba)
 const APP_URL = location.protocol==='file:' ? 'https://wacolandscapes-boop.github.io/brazos-cleaning/BrazosCalendar_V1_PWA.html' : (location.origin + location.pathname);
 
@@ -1124,14 +1124,21 @@ function suplenteGetReports(){
 }
 // 3.0.8 (Ranu, 2026-12-19): tocar la dirección abre la app de mapas del teléfono
 // (Apple Maps en iPhone/iPad, Google Maps en Android y computadora).
+// 3.0.9 (2026-12-21): en Android se abría una pestaña de Chrome y al regresar de Maps
+// caía en Chrome (otra pestaña), no en el Calendar. Ahora Android usa "geo:" (abre la app
+// de mapas directo, sin pestaña) y el botón Atrás regresa al Calendar.
+function _esIOS(){ return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1); }
+function _esAndroid(){ return /Android/i.test(navigator.userAgent); }
 function _urlMapa(dir){
   var q=encodeURIComponent(String(dir||''));
-  var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  return ios?('https://maps.apple.com/?q='+q):('https://www.google.com/maps/search/?api=1&query='+q);
+  if(_esIOS()) return 'https://maps.apple.com/?q='+q;
+  if(_esAndroid()) return 'geo:0,0?q='+q;
+  return 'https://www.google.com/maps/search/?api=1&query='+q;
 }
 function _ligaMapa(dir){
   var t=String(dir||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-  return '<a class="mapa" href="'+_urlMapa(dir)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#60a5fa;text-decoration:underline;">📍 '+t+'</a>';
+  var nueva=!_esAndroid(); // Android: sin pestaña nueva (geo: abre Maps directo). iPhone se queda igual que 3.0.8.
+  return '<a class="mapa" href="'+_urlMapa(dir)+'"'+(nueva?' target="_blank" rel="noopener"':'')+' onclick="event.stopPropagation()" style="color:#60a5fa;text-decoration:underline;">📍 '+t+'</a>';
 }
 // 3.0.7 (Ranu): botón 💾 Guardar Llegada/Salida.
 //  - Campo vacío SIN hora guardada → se pone la hora actual (como antes).
