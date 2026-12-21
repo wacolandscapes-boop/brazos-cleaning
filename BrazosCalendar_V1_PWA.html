@@ -26,7 +26,7 @@ const _blob=new Blob([JSON.stringify(_manifest)],{type:'application/json'});
 document.getElementById('pwaManifest').href=URL.createObjectURL(_blob);
 
 
-const APP_VERSION = '3.0.7';
+const APP_VERSION = '3.0.8';
 // Compara contra ESTA misma página (antes fija a V1_PWA: la página de prueba veía otra versión y el aviso nunca se quitaba)
 const APP_URL = location.protocol==='file:' ? 'https://wacolandscapes-boop.github.io/brazos-cleaning/BrazosCalendar_V1_PWA.html' : (location.origin + location.pathname);
 
@@ -140,6 +140,7 @@ select:focus,input:focus{outline:none;border-color:var(--brand)}
 .sb.active .sn{color:var(--yellow)}.sb.done .sn{color:var(--green)}
 .str{font-size:11px;margin-top:3px}.sb.pending .str{color:var(--muted)}.sb.active .str{color:#fcd34d}.sb.done .str{color:#93c5fd}
 .sadr{font-size:11px;color:var(--muted);margin-top:2px}
+.sadr a.mapa{color:#60a5fa;text-decoration:underline;}
 .sr{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex-shrink:0;margin-left:8px}
 .stb{font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;padding:2px 7px;border-radius:20px}
 .stp{background:var(--s2);color:var(--muted)}.sta{background:var(--ybg);color:var(--yellow)}.std{background:#052e16;color:#4ade80;border:1px solid #4ade80}
@@ -1029,7 +1030,7 @@ function renderAgenda(){
         <div class="si">
           <div class="sn">${svc.clientName}</div>
           <div class="str">${timeStr}</div>
-          <div class="sadr">${svc.address}</div>
+          <div class="sadr">${svc.address?_ligaMapa(svc.address):''}</div>
           ${svc.airbnbNote?`<div style="font-size:0.75rem;color:#e65100;margin-top:2px;font-weight:600;">📝 ${{checkout:'🧳 Checkout',checkin:'🔑 Checkin',same_day:'🔄 C+C mismo día',checkout_later:'📅 Checkin posterior',checkin_later:'📅 Checkout anterior'}[svc.airbnbNote]||svc.airbnbNote}</div>`:''}
         </div>
         <div class="sr">
@@ -1120,6 +1121,17 @@ function horariosFile(date){ return 'brazos_horarios_'+date+'.json'; }
 
 function suplenteGetReports(){
   try{ return JSON.parse(localStorage.getItem(horariosKey(S.selectedDate||today()))||'{}'); }catch(e){ return {}; }
+}
+// 3.0.8 (Ranu, 2026-12-19): tocar la dirección abre la app de mapas del teléfono
+// (Apple Maps en iPhone/iPad, Google Maps en Android y computadora).
+function _urlMapa(dir){
+  var q=encodeURIComponent(String(dir||''));
+  var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  return ios?('https://maps.apple.com/?q='+q):('https://www.google.com/maps/search/?api=1&query='+q);
+}
+function _ligaMapa(dir){
+  var t=String(dir||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  return '<a class="mapa" href="'+_urlMapa(dir)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#60a5fa;text-decoration:underline;">📍 '+t+'</a>';
 }
 // 3.0.7 (Ranu): botón 💾 Guardar Llegada/Salida.
 //  - Campo vacío SIN hora guardada → se pone la hora actual (como antes).
@@ -1421,7 +1433,7 @@ function _renderVerOtro(el){
     d.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><div style="font-weight:800;font-size:15px">'+_hx(c.name||('Cliente '+s.cliId))+'</div>'
       +'<div style="font-size:11px;font-weight:700;color:'+col+';white-space:nowrap">'+txt+'</div></div>'
       +'<div style="font-size:12.5px;color:var(--muted)">'+_hx(hora)+(grp?' · '+_hx(grp):'')+'</div>'
-      +'<div style="font-size:12.5px;color:var(--muted)">'+_hx([c.address,c.city].filter(Boolean).join(', ')||s.propId||'')+'</div>';
+      +'<div style="font-size:12.5px;color:var(--muted)">'+(([c.address,c.city].filter(Boolean).join(', '))?_ligaMapa([c.address,c.city].filter(Boolean).join(', ')):_hx(s.propId||''))+'</div>';
     el.appendChild(d);
   });
 }
