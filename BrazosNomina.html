@@ -382,7 +382,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 </div>
                 <div>
                     <h1 id="ap-pay-company-name" style="color:#00b5ad; font-weight:900; letter-spacing:1px; margin:0;">{{company_name}}</h1>
-                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-11.1</span></div>
+                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-23.1</span></div>
                 </div>
             </div>
             <div class="header-buttons">
@@ -2246,7 +2246,43 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                     }
                 }
                 
-                return nextPayDate;
+                // 2026-12-23 (Ranu): si cae en día festivo, se adelanta al día hábil anterior
+                return this._ajustarPorFestivo(nextPayDate);
+            },
+
+            // ── 2026-12-23: FECHA DE PAGO — fecha local (sin UTC) y días festivos ──
+            // Antes la fecha se sacaba con toISOString() (hora UTC): después de las 6 PM en
+            // Texas salía un día después. Festivos acordados con Ranu: Año Nuevo, Memorial Day,
+            // 4 de julio, Labor Day, Thanksgiving y Navidad.
+            _fechaISOLocal(d) {
+                return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            },
+            _festivosPago(year) {
+                const iso = (m, d) => year + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+                const nEsimo = (m, dow, n) => { const d = new Date(year, m - 1, 1); let c = 0; while (true) { if (d.getDay() === dow && ++c === n) return iso(m, d.getDate()); d.setDate(d.getDate() + 1); } };
+                const ultimo = (m, dow) => { const d = new Date(year, m, 0); while (d.getDay() !== dow) d.setDate(d.getDate() - 1); return iso(m, d.getDate()); };
+                const f = {};
+                f[iso(1, 1)] = 'Año Nuevo';
+                f[ultimo(5, 1)] = 'Memorial Day';
+                f[iso(7, 4)] = '4 de julio';
+                f[nEsimo(9, 1, 1)] = 'Labor Day';
+                f[nEsimo(11, 4, 4)] = 'Thanksgiving';
+                f[iso(12, 25)] = 'Navidad';
+                return f;
+            },
+            _ajustarPorFestivo(fecha) {
+                const d = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate(), 12, 0, 0);
+                const original = this._fechaISOLocal(d);
+                let motivo = '';
+                for (let i = 0; i < 7; i++) {
+                    const f = this._festivosPago(d.getFullYear())[this._fechaISOLocal(d)];
+                    const finDe = motivo && (d.getDay() === 0 || d.getDay() === 6);
+                    if (!f && !finDe) break;
+                    if (f && !motivo) motivo = f;
+                    d.setDate(d.getDate() - 1);
+                }
+                this._pagoAjuste = motivo ? { original, motivo } : null;
+                return d;
             },
             
             updateNextPaymentDisplay() {
@@ -2254,7 +2290,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 const today = new Date();
                 
                 // Formato USA: MM/DD/YYYY
-                const dateParts = nextPayDate.toISOString().split('T')[0].split('-');
+                const dateParts = this._fechaISOLocal(nextPayDate).split('-');
                 const dateUSA = `${dateParts[1]}/${dateParts[2]}/${dateParts[0]}`;
                 
                 // Calcular días faltantes
@@ -4945,7 +4981,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 const today = new Date();
                 
                 // Formato USA
-                const dateParts = nextPayDate.toISOString().split('T')[0].split('-');
+                const dateParts = this._fechaISOLocal(nextPayDate).split('-');
                 const dateUSA = `${dateParts[1]}/${dateParts[2]}/${dateParts[0]}`;
                 
                 // Día de la semana
@@ -5605,7 +5641,8 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                         </td>
                     </tr>`).join('');
 
-                const payDateISO = (() => { const d = this.calculateNextPaymentDate(); return d.toISOString().split('T')[0]; })();
+                const payDateISO = (() => { const d = this.calculateNextPaymentDate(); return this._fechaISOLocal(d); })();
+                const _ajustePago = this._pagoAjuste; // 2026-12-23: aviso si se adelantó por festivo
                 const payDateUSA = (() => { const parts = payDateISO.split('-'); return parts[1]+'/'+parts[2]+'/'+parts[0]; })();
 
                 const checkSection = checkEmps.length > 0 ? `
@@ -5670,9 +5707,9 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                         <div style="background:#e8f5e9;border-radius:8px;padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
                             <span style="font-size:1.2rem;">📅</span>
                             <div>
-                                <div style="font-weight:bold;color:#2e7d32;font-size:0.85rem;">Fecha de Pago</div>
-                                <div style="font-size:1rem;color:#1b5e20;font-weight:600;">${payDateUSA}</div>
-                                <input type="hidden" id="checkPayDate" value="${payDateISO}">
+                                <div style="font-weight:bold;color:#2e7d32;font-size:0.85rem;">Fecha de Pago <span style="font-weight:normal;color:#558b2f;">(la que sale en los cheques; se puede cambiar)</span></div>
+                                <input type="date" id="checkPayDate" value="${payDateISO}" style="font-size:1rem;color:#1b5e20;font-weight:600;padding:4px 8px;border:1px solid #a5d6a7;border-radius:6px;margin-top:4px;">
+                                ${_ajustePago ? `<div style="font-size:0.8rem;color:#e65100;margin-top:4px;">🎄 Se adelantó por <b>${_ajustePago.motivo}</b> (le tocaba el ${_ajustePago.original.split('-')[1]}/${_ajustePago.original.split('-')[2]}/${_ajustePago.original.split('-')[0]}).</div>` : ''}
                             </div>
                         </div>
                         ${checkSection}
@@ -5917,6 +5954,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 const bgImage = localStorage.getItem('ap_nomina_checkBgImage') || '';
                 const payDateInput = document.getElementById('checkPayDate');
                 const payDateVal = payDateInput ? payDateInput.value : new Date().toLocaleDateString('en-CA');
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(payDateVal || '')) { alert('Pon la Fecha de Pago antes de continuar.'); this._processingChecks = false; return; }
 
                 // Verificar que cheques marcados tienen número (solo si se van a imprimir cheques)
                 if (!onlyDigital) {
