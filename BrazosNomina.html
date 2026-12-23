@@ -382,7 +382,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 </div>
                 <div>
                     <h1 id="ap-pay-company-name" style="color:#00b5ad; font-weight:900; letter-spacing:1px; margin:0;">{{company_name}}</h1>
-                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-23.1</span></div>
+                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-23.2</span></div>
                 </div>
             </div>
             <div class="header-buttons">
@@ -507,6 +507,23 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                         <p style="color:#888; font-size:0.8rem; margin-top:8px; text-align:center;">
                             💡 Las posiciones se guardan en pulgadas para la impresión real
                         </p>
+                    </div>
+
+                    <!-- 2026-12-23 (Ranu): CORRIMIENTO DE TODA LA HOJA — si todo sale corrido parejo -->
+                    <div style="background:#fff8e1; border:1px solid #ffcc80; border-radius:8px; padding:12px 15px; margin-bottom:15px;">
+                        <h4 style="margin:0 0 6px 0; color:#e65100;">📐 Corrimiento de impresión (toda la hoja)</h4>
+                        <p style="color:#555; margin:0 0 10px 0; font-size:0.85rem;">Si TODO sale corrido igual (cheque y talones), corrígelo aquí en vez de mover campo por campo. En pulgadas: 1/4" = 0.25 · 1/8" = 0.125 · 1/16" = 0.0625.</p>
+                        <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end;">
+                            <div class="form-group" style="margin:0;">
+                                <label>⬇️ Bajar (+) / ⬆️ Subir (−):</label>
+                                <input type="number" id="check_shift_down" step="0.0625" value="0" style="padding:8px; width:120px;" onchange="app._guardarCorrimientoCheque()">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>➡️ Derecha (+) / ⬅️ Izquierda (−):</label>
+                                <input type="number" id="check_shift_right" step="0.0625" value="0" style="padding:8px; width:120px;" onchange="app._guardarCorrimientoCheque()">
+                            </div>
+                            <span id="check_shift_ok" style="color:#2e7d32; font-size:0.85rem;"></span>
+                        </div>
                     </div>
 
                     <!-- PASO 3: Valores manuales (colapsados) -->
@@ -2373,7 +2390,9 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                     memo_left:         parseFloat(document.getElementById('check_memo_left').value),
                     signature_top:     parseFloat(document.getElementById('check_signature_top').value || 2.6),
                     signature_right:   parseFloat(document.getElementById('check_signature_right').value || 1.5),
-                    signature_width:   parseFloat(document.getElementById('signatureWidth').value || 1.5)
+                    signature_width:   parseFloat(document.getElementById('signatureWidth').value || 1.5),
+                    shift_down:        parseFloat(document.getElementById('check_shift_down')?.value) || 0,   // 2026-12-23
+                    shift_right:       parseFloat(document.getElementById('check_shift_right')?.value) || 0
                 };
                 this.save();
                 // Guardar imagen de fondo si existe
@@ -2404,6 +2423,8 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 document.getElementById('check_memo_top').value          = this.checkConfig.memo_top || 2.9;
                 document.getElementById('check_memo_left').value         = this.checkConfig.memo_left || 0.5;
                 document.getElementById('signatureWidth').value          = this.checkConfig.signature_width || 1.5;
+                if (document.getElementById('check_shift_down'))  document.getElementById('check_shift_down').value  = this.checkConfig.shift_down || 0;
+                if (document.getElementById('check_shift_right')) document.getElementById('check_shift_right').value = this.checkConfig.shift_right || 0;
                 // Restaurar firma guardada
                 const savedSig = localStorage.getItem('ap_nomina_checkSignature');
                 if (savedSig) {
@@ -2428,6 +2449,17 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                         }
                     }
                 }, 300);
+            },
+
+            // 2026-12-23: guarda el corrimiento de toda la hoja en cuanto se cambia
+            _guardarCorrimientoCheque() {
+                const d = parseFloat(document.getElementById('check_shift_down')?.value) || 0;
+                const r = parseFloat(document.getElementById('check_shift_right')?.value) || 0;
+                this.checkConfig.shift_down = Math.max(-1, Math.min(1, d));
+                this.checkConfig.shift_right = Math.max(-1, Math.min(1, r));
+                this.save();
+                const ok = document.getElementById('check_shift_ok');
+                if (ok) ok.textContent = '✅ Guardado (' + (this.checkConfig.shift_down >= 0 ? 'baja ' : 'sube ') + Math.abs(this.checkConfig.shift_down) + '" · ' + (this.checkConfig.shift_right >= 0 ? 'derecha ' : 'izquierda ') + Math.abs(this.checkConfig.shift_right) + '")';
             },
 
             resetCheckConfig() {
@@ -6531,6 +6563,8 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                             margin: 0 auto;
                         }
                         .check-page:last-child { page-break-after: avoid; }
+                        /* 2026-12-23: corrimiento de toda la hoja (Configuración de Cheques) */
+                        .check-page { transform: translate(${parseFloat(cfg.shift_right) || 0}in, ${parseFloat(cfg.shift_down) || 0}in); }
 
                         /* ── Sección base ── */
                         .check-section {
