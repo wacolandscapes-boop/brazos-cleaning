@@ -382,7 +382,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 </div>
                 <div>
                     <h1 id="ap-pay-company-name" style="color:#00b5ad; font-weight:900; letter-spacing:1px; margin:0;">{{company_name}}</h1>
-                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-23.2</span></div>
+                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-23.3</span></div>
                 </div>
             </div>
             <div class="header-buttons">
@@ -6564,7 +6564,8 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                         }
                         .check-page:last-child { page-break-after: avoid; }
                         /* 2026-12-23: corrimiento de toda la hoja (Configuración de Cheques) */
-                        .check-page { transform: translate(${parseFloat(cfg.shift_right) || 0}in, ${parseFloat(cfg.shift_down) || 0}in); }
+                        .check-page { overflow: hidden; } /* sin esto, el corrimiento creaba una hoja en blanco extra */
+                        .check-page > .check-section { transform: translate(${parseFloat(cfg.shift_right) || 0}in, ${parseFloat(cfg.shift_down) || 0}in); }
 
                         /* ── Sección base ── */
                         .check-section {
