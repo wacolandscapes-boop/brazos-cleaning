@@ -382,7 +382,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 </div>
                 <div>
                     <h1 id="ap-pay-company-name" style="color:#00b5ad; font-weight:900; letter-spacing:1px; margin:0;">{{company_name}}</h1>
-                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-26.1</span></div>
+                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-26.2</span></div>
                 </div>
             </div>
             <div class="header-buttons">
@@ -5157,11 +5157,50 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                             Reembolsar desde: <input type="date" value="${desde}" onchange="app._reembCambiarDesde(this.value)" style="padding:3px;">
                             <button class="btn" style="padding:4px 10px;font-size:0.8rem;" onclick="app._reembCargar()">🔄</button>
                             <button class="btn" style="padding:4px 10px;font-size:0.8rem;" onclick="app._reembPonerClave()">🔑 Clave</button>
+                            <button class="btn" style="padding:4px 10px;font-size:0.8rem;" onclick="app._reembDeshacerManual()" title="Regresar a pendientes los que se marcaron como pagados a mano">↩️ Deshacer pagados a mano</button>
                         </span>
                     </div>
                     ${cuerpo}
                     <div style="font-size:0.75rem;color:#7f8c8d;margin-top:8px;">Se suma al Reembolso (no gravable). Se marcan como pagados en Gastos al guardar los cheques con ✅ Confirmar Nómina.</div>
                 </div>`;
+            },
+            // 2026-12-26: deshacer "Marcarlos como ya pagados a mano" — lista los reembolsos que
+            // se cerraron así (periodo "manual antes de …") y regresa a PENDIENTE los que elijas.
+            async _reembDeshacerManual() {
+                let lista;
+                try { lista = ((await this._reembFetch('/api/reembolsos?estado=todos')).reembolsos || []).filter(g => g.reembolsoEstado === 'pagado' && String(g.reembolsoPeriodo || '').startsWith('manual antes de')); }
+                catch (e) { alert('No se pudo leer de Gastos: ' + e.message); return; }
+                if (!lista.length) { alert('No hay reembolsos marcados como "pagados a mano".'); return; }
+                document.getElementById('reembDeshacerModal')?.remove();
+                const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                const m = document.createElement('div');
+                m.id = 'reembDeshacerModal';
+                m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:30000;display:flex;align-items:center;justify-content:center;';
+                m.innerHTML = `<div style="background:#fff;border-radius:12px;padding:20px;width:min(720px,95%);max-height:85vh;overflow:auto;font-family:sans-serif;">
+                    <h3 style="margin:0 0 6px;">↩️ Regresar a pendientes</h3>
+                    <div style="font-size:0.85rem;color:#555;margin-bottom:10px;">Estos se marcaron como <b>pagados a mano</b>. Palomea los que <b>todavía NO se han pagado</b> para que vuelvan a salir en la nómina. Los que sí pagaste a mano déjalos sin palomita.</div>
+                    <label style="font-size:0.85rem;"><input type="checkbox" onchange="document.querySelectorAll('.reembDesh').forEach(c=>c.checked=this.checked)"> Todos</label>
+                    <table style="width:100%;font-size:0.85rem;margin-top:6px;"><thead><tr><th></th><th>Fecha</th><th>Empleado</th><th>Gasto</th><th style="text-align:right;">Monto</th><th>Marcado</th></tr></thead><tbody>
+                    ${lista.map(g => { const f = g.fecha.split('-'); const a = String(g.reembolsoAt || '').slice(0, 10).split('-');
+                        return `<tr><td><input type="checkbox" class="reembDesh" value="${esc(g.id)}"></td><td>${f[1]}/${f[2]}/${f[0]}</td><td>${esc(g.reembolsoNombre || (this._reembEmp(g) || {}).name || '')}</td><td>${esc(g.vendor || g.categoria)}${g.concepto ? ' · ' + esc(g.concepto) : ''}</td><td style="text-align:right;">$${this.formatMoney(g.monto)}</td><td>${a.length === 3 ? a[1] + '/' + a[2] : ''}</td></tr>`; }).join('')}
+                    </tbody></table>
+                    <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;">
+                        <button class="btn" onclick="document.getElementById('reembDeshacerModal').remove()">Cancelar</button>
+                        <button class="btn btn-success" onclick="app._reembDeshacerGuardar()">↩️ Regresar a pendientes</button>
+                    </div></div>`;
+                document.body.appendChild(m);
+            },
+            async _reembDeshacerGuardar() {
+                const ids = [...document.querySelectorAll('.reembDesh:checked')].map(c => c.value);
+                if (!ids.length) { alert('No palomeaste ninguno.'); return; }
+                if (!confirm(`Regresar ${ids.length} reembolso(s) a PENDIENTE?
+Volverán a salir en el panel de la nómina.`)) return;
+                try {
+                    await this._reembFetch('/api/reembolsos/resolver', { por: 'Ranu (deshacer pagado a mano)', items: ids.map(id => ({ id, estado: 'pendiente', monto: 0, periodo: '' })) });
+                    document.getElementById('reembDeshacerModal')?.remove();
+                    alert('✅ Listo: ' + ids.length + ' reembolso(s) regresaron a pendientes.');
+                    this._reembCargar();
+                } catch (e) { alert('No se pudo: ' + e.message); }
             },
             async _reembMarcarViejos() {
                 const desde = this._reembDesde();
