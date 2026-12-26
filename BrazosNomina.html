@@ -382,7 +382,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 </div>
                 <div>
                     <h1 id="ap-pay-company-name" style="color:#00b5ad; font-weight:900; letter-spacing:1px; margin:0;">{{company_name}}</h1>
-                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-26.2</span></div>
+                    <div class="subtitle">Sistema de Nómina — AppPronto <span id="nominaVersion" title="Versión de la app (cambia en cada actualización)" style="margin-left:6px;padding:1px 8px;border-radius:10px;background:#ecf0f1;color:#7f8c8d;font-size:0.75rem;font-weight:600;white-space:nowrap;">v2026-12-26.4</span></div>
                 </div>
             </div>
             <div class="header-buttons">
@@ -5026,7 +5026,13 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
             _REEMB_API: 'https://brazos-gastos-worker.ranulfocast.workers.dev',
             _reembLS(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } },
             _reembKey() { return localStorage.getItem('nom_gastos_key') || ''; },
-            _reembDesde() { return localStorage.getItem('nom_reemb_desde') || '2027-01-01'; },
+            // 2026-12-26: "Reembolsar desde" = fecha INICIAL del periodo que se calcula (ya no
+            // se captura). Los pendientes con fecha anterior (dejados "para la siguiente" o de un
+            // empleado que no entró a la nómina pasada) SÍ se muestran y suman, marcados ⏪.
+            _reembDesde() {
+                const m = String(this.currentPayrollPeriod || '').split(' - ')[0].trim().split('/');
+                return m.length === 3 ? `${m[2]}-${m[0].padStart(2, '0')}-${m[1].padStart(2, '0')}` : new Date().toLocaleDateString('en-CA');
+            },
             _reembPonerClave() {
                 const k = prompt('🔑 Clave de Gastos (la EXPORT_KEY de brazos-gastos-worker).\nSe guarda solo en esta PC/navegador.', '');
                 if (k === null) return;
@@ -5086,7 +5092,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 const items = (this._reemb && this._reemb.items) || [];
                 let cambio = false;
                 payroll.forEach(p => {
-                    const mios = items.filter(g => g.fecha >= desde && (() => { const e = this._reembEmp(g); return e && String(e.id) === String(p.employeeId); })());
+                    const mios = items.filter(g => (() => { const e = this._reembEmp(g); return e && String(e.id) === String(p.employeeId); })());
                     const pagar = mios.map(g => ({ g, d: this._reembDec(g) })).filter(x => x.d.acc === 'pagar' && x.d.monto > 0);
                     const nuevo = Math.round(pagar.reduce((s, x) => s + x.d.monto, 0) * 100) / 100;
                     const previo = p._reembGastos || 0;
@@ -5118,9 +5124,9 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                 else if (R.estado === 'cargando') cuerpo = `<div style="color:#7f8c8d;">Cargando reembolsos pendientes…</div>`;
                 else if (R.estado === 'error') cuerpo = `<div style="color:#c0392b;">⚠️ No se pudieron leer los reembolsos: ${esc(R.msg)}. <a href="#" onclick="event.preventDefault();app._reembCargar()">Reintentar</a></div>`;
                 else {
-                    const vig = R.items.filter(g => g.fecha >= desde);
-                    const viejos = R.items.length - vig.length;
-                    if (!vig.length) cuerpo = `<div style="color:#7f8c8d;">No hay reembolsos pendientes desde el ${desde.split('-').slice(1).join('/')}/${desde.slice(0,4)}.</div>`;
+                    const vig = R.items.slice();
+                    const viejos = 0;
+                    if (!vig.length) cuerpo = `<div style="color:#7f8c8d;">No hay reembolsos pendientes.</div>`;
                     else {
                         const porEmp = {};
                         vig.forEach(g => { const e = this._reembEmp(g); const k = e ? String(e.id) : '?' + (g.reembolsoNombre || g.reembolsoA); (porEmp[k] = porEmp[k] || { e, nombre: e ? e.name : (g.reembolsoNombre || '¿?'), gs: [] }).gs.push(g); });
@@ -5130,7 +5136,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                             const filas = grp.gs.map(g => {
                                 const d = this._reembDec(g); const f = g.fecha.split('-');
                                 return `<tr style="${d.acc !== 'pagar' ? 'opacity:0.6;' : ''}">
-                                    <td>${f[1]}/${f[2]}/${f[0]}</td>
+                                    <td>${f[1]}/${f[2]}/${f[0]}${g.fecha < desde ? '<br><span style="font-size:0.7rem;color:#d35400;font-weight:700;" title="Gasto de un periodo anterior que sigue pendiente">⏪ periodo anterior</span>' : ''}</td>
                                     <td>${esc(g.vendor || g.categoria)}${g.concepto ? '<br><span style="font-size:0.72rem;color:#7f8c8d;">' + esc(g.concepto) + '</span>' : ''}</td>
                                     <td style="text-align:right;">${$(g.monto)}</td>
                                     <td><select onchange="app._reembSetDec('${g.id}','acc',this.value)" ${esta ? '' : 'disabled'}>
@@ -5145,8 +5151,12 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                             }).join('');
                             return `<div style="margin-top:10px;">
                                 <div style="font-weight:700;color:#2c3e50;">${esc(grp.nombre)} ${esta ? `<span style="color:#16a085;">→ +${$(tot)} en esta nómina</span>` : `<span style="color:#e67e22;font-weight:600;font-size:0.85rem;">· no está en esta nómina, se queda para la siguiente</span>`}</div>
-                                <table style="width:100%;font-size:0.85rem;margin-top:4px;"><thead><tr><th>Fecha</th><th>Gasto</th><th>Monto gasto</th><th>Acción</th><th>%</th><th>A reembolsar</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+                                <table style="width:100%;font-size:0.85rem;margin-top:4px;"><thead><tr><th>Fecha</th><th>Gasto</th><th>Monto gasto</th><th>Acción</th><th>%</th><th>A reembolsar</th></tr></thead><tbody>${filas}</tbody>
+                                <tfoot><tr style="font-weight:700;background:#d1f2eb;"><td colspan="5" style="text-align:right;">Total a reembolsar a ${esc(String(grp.nombre).split(' ')[0])}:</td><td style="text-align:right;padding-right:12px;color:#0e6655;">${$(tot)}</td></tr></tfoot></table></div>`;
                         }).join('');
+                        // 2026-12-26: total general de lo que se reembolsa en esta nómina
+                        const totGen = vig.reduce((s, g) => { const e = this._reembEmp(g); const d = this._reembDec(g); return s + (e && enNomina.has(String(e.id)) && d.acc === 'pagar' ? d.monto : 0); }, 0);
+                        cuerpo += `<div style="margin-top:10px;text-align:right;font-weight:700;font-size:1rem;color:#0e6655;">Total de reembolsos en esta nómina: ${$(totGen)}</div>`;
                     }
                     if (viejos > 0) cuerpo += `<div style="margin-top:10px;font-size:0.8rem;color:#7f8c8d;">${viejos} reembolso(s) pendiente(s) con fecha anterior al ${desde.split('-').slice(1).join('/')}/${desde.slice(0,4)} no se toman en cuenta. <a href="#" onclick="event.preventDefault();app._reembMarcarViejos()">Marcarlos como ya pagados a mano</a></div>`;
                 }
@@ -5154,7 +5164,7 @@ document.getElementById('pwaManifest').href=URL.createObjectURL(new Blob([JSON.s
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
                         <strong style="color:#0e6655;">💵 Reembolsos de Gastos</strong>
                         <span style="font-size:0.82rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                            Reembolsar desde: <input type="date" value="${desde}" onchange="app._reembCambiarDesde(this.value)" style="padding:3px;">
+                            Periodo desde: <b>${desde.split('-')[1]}/${desde.split('-')[2]}/${desde.slice(0,4)}</b> <span style="color:#7f8c8d;">(+ pendientes anteriores ⏪)</span>
                             <button class="btn" style="padding:4px 10px;font-size:0.8rem;" onclick="app._reembCargar()">🔄</button>
                             <button class="btn" style="padding:4px 10px;font-size:0.8rem;" onclick="app._reembPonerClave()">🔑 Clave</button>
                             <button class="btn" style="padding:4px 10px;font-size:0.8rem;" onclick="app._reembDeshacerManual()" title="Regresar a pendientes los que se marcaron como pagados a mano">↩️ Deshacer pagados a mano</button>
